@@ -95,7 +95,9 @@ if (Test-Path -Path $configPath) {
     $config = Import-PowerShellDataFile -Path $configPath
     foreach ($setting in 'UserOU', 'HomeRoot', 'HomeDrive') {
         if (-not $PSBoundParameters.ContainsKey($setting) -and $config.ContainsKey($setting)) {
-            Set-Variable -Name $setting -Value $config[$setting]
+            # Set-Variable honours -WhatIf/-Confirm like any other cmdlet, so
+            # force it to run; otherwise a -WhatIf preview ignores the config.
+            Set-Variable -Name $setting -Value $config[$setting] -WhatIf:$false -Confirm:$false
         }
     }
 }
