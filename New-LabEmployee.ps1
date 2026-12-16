@@ -39,6 +39,10 @@
 .PARAMETER HomeDrive
     The drive letter the home folder is mapped to at sign-in. Default: H:
 
+.PARAMETER Ticket
+    Optional help desk ticket number (for example INC1234), recorded in the
+    audit log so every account can be traced back to its request.
+
 .PARAMETER CreateGroupIfMissing
     Create the department group in UserOU if it doesn't exist yet.
 
@@ -80,6 +84,9 @@ param(
     [ValidatePattern('^[D-Z]:$')]
     [string]$HomeDrive = 'H:',
 
+    [ValidatePattern('^[A-Za-z0-9-]{1,32}$')]
+    [string]$Ticket,
+
     [switch]$CreateGroupIfMissing
 )
 
@@ -91,18 +98,40 @@ Import-Module ActiveDirectory
 # server names live on the server and not in the code. Command-line
 # parameters win over the config file.
 $configPath = Join-Path -Path $PSScriptRoot -ChildPath 'onboarding.config.psd1'
+#
+# Plain assignments are used on purpose: Set-Variable would obey -WhatIf
+# and skip loading the settings during a dry run.
 if (Test-Path -Path $configPath) {
     $config = Import-PowerShellDataFile -Path $configPath
-    foreach ($setting in 'UserOU', 'HomeRoot', 'HomeDrive') {
-        if (-not $PSBoundParameters.ContainsKey($setting) -and $config.ContainsKey($setting)) {
-            # Set-Variable honours -WhatIf/-Confirm like any other cmdlet, so
-            # force it to run; otherwise a -WhatIf preview ignores the config.
-            Set-Variable -Name $setting -Value $config[$setting] -WhatIf:$false -Confirm:$false
-        }
+    if (-not $PSBoundParameters.ContainsKey('UserOU') -and $config.ContainsKey('UserOU')) {
+        $UserOU = $config.UserOU
     }
+    if (-not $PSBoundParameters.ContainsKey('HomeRoot') -and $config.ContainsKey('HomeRoot')) {
+        $HomeRoot = $config.HomeRoot
+    }
+    if (-not $PSBoundParameters.ContainsKey('HomeDrive') -and $config.ContainsKey('HomeDrive')) {
+        $HomeDrive = $config.HomeDrive
+    }
+    Write-Verbose "Loaded settings from $configPath (UserOU=$UserOU, HomeRoot=$HomeRoot, HomeDrive=$HomeDrive)"
 }
 
 #region Helper functions
+
+# Every run is recorded in the Windows Application event log under this
+# source. An admin registers the source once per server (see the README).
+# Event IDs: 1000 started, 1001 completed, 1002 failed.
+$logSource = 'LabOnboarding'
+
+function Write-OnboardingEvent {
+    param(
+        [int]$EventId,
+        [ValidateSet('Information', 'Warning', 'Error')]
+        [string]$Level,
+        [string]$Message
+    )
+    [System.Diagnostics.EventLog]::WriteEntry(
+        $logSource, $Message, [System.Diagnostics.EventLogEntryType]::$Level, $EventId)
+}
 
 function Get-TemporaryPassword {
     # Builds a random password that always meets Windows complexity rules:
@@ -198,6 +227,28 @@ if (-not (Test-Path -Path $HomeRoot)) {
 $plan = "Create user '$sam' ($displayName) in $UserOU, add to group '$Department', create home folder $homePath mapped as $HomeDrive"
 if (-not $PSCmdlet.ShouldProcess($sam, $plan)) { return }
 
+# Audit: record who is doing what before anything changes. If the event
+# can't be written, stop: changes that can't be audited aren't allowed.
+# Passwords are never written to the log.
+$runBy = [Security.Principal.WindowsIdentity]::GetCurrent().Name
+$auditDetails = @(
+    "RunBy=$runBy"
+    "Computer=$env:COMPUTERNAME"
+    "Ticket=$Ticket"
+    "EmployeeId=$EmployeeId"
+    "Name=$displayName"
+    "Department=$Department"
+    "Title=$Title"
+    "Username=$sam"
+    "HomeFolder=$homePath"
+) -join "`r`n"
+try {
+    Write-OnboardingEvent -EventId 1000 -Level Information -Message "Onboarding started`r`n$auditDetails"
+}
+catch {
+    throw "Couldn't write to the event log (source '$logSource'). Ask an admin to run the one-time logging setup from the README. Nothing was changed. Details: $($_.Exception.Message)"
+}
+
 $done = New-Object System.Collections.Generic.List[string]
 try {
     # 1. Department group (only if it's missing and -CreateGroupIfMissing was used)
@@ -266,17 +317,36 @@ try {
     $done.Add("Set home drive $HomeDrive")
 }
 catch {
-    Write-Warning "Onboarding stopped partway: $($_.Exception.Message)"
+    $failure = $_
+    Write-Warning "Onboarding stopped partway: $($failure.Exception.Message)"
     if ($done.Count) {
         Write-Warning "These steps were already done and may need undoing:"
         $done | ForEach-Object { Write-Warning "  - $_" }
     }
-    throw
+    try {
+        $completed = if ($done.Count) { $done -join '; ' } else { 'none' }
+        Write-OnboardingEvent -EventId 1002 -Level Error -Message (
+            "Onboarding failed`r`n$auditDetails`r`nError=$($failure.Exception.Message)`r`nCompletedSteps=$completed")
+    }
+    catch {
+        Write-Warning "Also couldn't write the failure to the event log: $($_.Exception.Message)"
+    }
+    throw $failure
+}
+
+try {
+    Write-OnboardingEvent -EventId 1001 -Level Information -Message (
+        "Onboarding completed`r`n$auditDetails`r`nUPN=$upn`r`nGroup=$Department`r`nHomeDrive=$HomeDrive`r`nSteps=$($done -join '; ')")
+}
+catch {
+    # The account was created successfully, so don't fail the run here
+    Write-Warning "Onboarding finished, but the 'completed' event couldn't be written to the event log: $($_.Exception.Message)"
 }
 
 # Summary for whoever runs the script. The temporary password is shown once;
 # give it to the employee securely. They must change it at first sign-in.
 [pscustomobject]@{
+    Ticket            = $Ticket
     EmployeeId        = $EmployeeId
     DisplayName       = $displayName
     SamAccountName    = $sam
