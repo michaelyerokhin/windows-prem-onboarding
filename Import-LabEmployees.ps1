@@ -23,6 +23,10 @@
     Where to save the results file. Default: your Documents folder, named
     onboarding-results-<date-time>.csv
 
+.PARAMETER Ticket
+    Optional help desk ticket number for the whole batch. It's recorded in the
+    audit log for the batch and for every person in it.
+
 .PARAMETER IncludePasswordsInFile
     Also write temporary passwords to the results file. Off by default,
     because a file of passwords is easy to leak. If you use it, store the file
@@ -44,6 +48,9 @@ param(
     [string]$ResultsPath = (Join-Path -Path ([Environment]::GetFolderPath('MyDocuments')) `
         -ChildPath ("onboarding-results-{0:yyyyMMdd-HHmmss}.csv" -f (Get-Date))),
 
+    [ValidatePattern('^[A-Za-z0-9-]{1,32}$')]
+    [string]$Ticket,
+
     [switch]$IncludePasswordsInFile
 )
 
@@ -55,6 +62,20 @@ $onboardScript = Join-Path -Path $PSScriptRoot -ChildPath 'New-LabEmployee.ps1'
 $required      = 'EmployeeId', 'FirstName', 'LastName', 'Department'
 $namePattern   = "^[A-Za-z][A-Za-z' -]*$"
 $idPattern     = '^[A-Za-z0-9-]{1,16}$'
+$logSource     = 'LabOnboarding'   # same event source as New-LabEmployee.ps1
+$runBy         = [Security.Principal.WindowsIdentity]::GetCurrent().Name
+
+# Event IDs for batches: 1100 batch started, 1101 batch finished
+function Write-OnboardingEvent {
+    param(
+        [int]$EventId,
+        [ValidateSet('Information', 'Warning', 'Error')]
+        [string]$Level,
+        [string]$Message
+    )
+    [System.Diagnostics.EventLog]::WriteEntry(
+        $logSource, $Message, [System.Diagnostics.EventLogEntryType]::$Level, $EventId)
+}
 
 $rows = @(Import-Csv -Path $Path)
 if ($rows.Count -eq 0) { throw "$Path has no rows." }
@@ -125,6 +146,16 @@ if ($problems.Count) {
 
 #region 3. Onboard each person
 
+$batchDetails = "RunBy=$runBy`r`nComputer=$env:COMPUTERNAME`r`nTicket=$Ticket`r`nFile=$((Resolve-Path -Path $Path).Path)`r`nRows=$($rows.Count)"
+if (-not $WhatIfPreference) {
+    try {
+        Write-OnboardingEvent -EventId 1100 -Level Information -Message "Batch onboarding started`r`n$batchDetails"
+    }
+    catch {
+        throw "Couldn't write to the event log (source '$logSource'). Ask an admin to run the one-time logging setup from the README. Nothing was changed. Details: $($_.Exception.Message)"
+    }
+}
+
 $results = foreach ($row in $rows) {
     $id = "$($row.EmployeeId)".Trim()
     $result = [ordered]@{
@@ -152,6 +183,7 @@ $results = foreach ($row in $rows) {
             WhatIf     = [bool]$WhatIfPreference
         }
         if ($hasTitle -and "$($row.Title)".Trim()) { $params.Title = "$($row.Title)".Trim() }
+        if ($Ticket) { $params.Ticket = $Ticket }
 
         try {
             $created = & $onboardScript @params
@@ -192,6 +224,18 @@ if (-not $WhatIfPreference) {
     }
     $fileRows | Export-Csv -Path $ResultsPath -NoTypeInformation
     "Results saved to $ResultsPath" | Out-Host
+}
+
+if (-not $WhatIfPreference) {
+    $failedCount = @($results | Where-Object Status -eq 'Failed').Count
+    $level = if ($failedCount) { 'Warning' } else { 'Information' }
+    try {
+        Write-OnboardingEvent -EventId 1101 -Level $level -Message (
+            "Batch onboarding finished`r`n$batchDetails`r`n$($counts -join "`r`n")")
+    }
+    catch {
+        Write-Warning "The 'batch finished' event couldn't be written to the event log: $($_.Exception.Message)"
+    }
 }
 
 if ($results | Where-Object Status -eq 'Failed') {

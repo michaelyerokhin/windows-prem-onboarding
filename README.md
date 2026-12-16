@@ -40,6 +40,32 @@ The operators need Full Control on the share because changing permissions over t
 
 `Home$` is a hidden share (the `$` keeps it out of network browsing). Access-based enumeration means each user only sees their own folder.
 
+## Logging and auditing
+
+Every run is recorded in the Windows **Application** event log under the source `LabOnboarding`:
+
+| Event ID | Meaning |
+|---|---|
+| 1000 | Onboarding started (who, from where, ticket, employee details) |
+| 1001 | Onboarding completed |
+| 1002 | Onboarding failed (error and the steps already done) |
+| 1100 / 1101 | Batch started / finished (file, row count, results) |
+
+Passwords are never logged. If the start event can't be written, the script stops before changing anything.
+
+One-time setup, as an administrator, on each server that runs the scripts:
+
+```powershell
+New-EventLog -LogName Application -Source LabOnboarding
+```
+
+View the log:
+
+```powershell
+Get-WinEvent -FilterHashtable @{ LogName = 'Application'; ProviderName = 'LabOnboarding' } -MaxEvents 20 |
+    Format-List TimeCreated, Id, Message
+```
+
 ## Configuration
 
 Settings that differ between environments live in a config file on the server, not in the code. Copy the example and fill in your values:
@@ -57,8 +83,8 @@ notepad .\onboarding.config.psd1
 # Preview without changing anything
 .\New-LabEmployee.ps1 -FirstName Jane -LastName Doe -Department Sales -EmployeeId 1000 -WhatIf
 
-# Create the employee
-.\New-LabEmployee.ps1 -FirstName Jane -LastName Doe -Department Sales -EmployeeId 1000 -Title "Account Executive"
+# Create the employee, linked to its help desk ticket
+.\New-LabEmployee.ps1 -FirstName Jane -LastName Doe -Department Sales -EmployeeId 1000 -Title "Account Executive" -Ticket INC1234
 ```
 
 ## Onboard a batch from a CSV
@@ -80,6 +106,5 @@ The CSV needs the columns `EmployeeId, FirstName, LastName, Department`, and opt
 
 ## Ideas for next versions
 
-- Logging every run to a protected log (who ran it, what was created)
 - An offboarding script: disable the account, remove groups, archive the home folder
 - Running automatically from Azure Automation
