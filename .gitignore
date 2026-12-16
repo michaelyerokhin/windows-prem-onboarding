@@ -1,0 +1,8 @@
+# Logs written by the scripts (Stage 7) stay on the server, never in Git
+*.log
+logs/
+
+# Editor and OS clutter
+.vscode/
+.DS_Store
+Thumbs.db

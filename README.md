@@ -24,7 +24,13 @@ If a step fails partway, it lists the steps already completed so they can be und
 New-Item -Path C:\Shares\Home -ItemType Directory
 New-SmbShare -Name 'Home$' -Path C:\Shares\Home -FullAccess 'LAB\Domain Admins' -ChangeAccess 'LAB\Domain Users' -FolderEnumerationMode AccessBased
 icacls C:\Shares\Home /inheritance:r /grant 'LAB\Domain Admins:(OI)(CI)F' 'SYSTEM:(OI)(CI)F' 'LAB\Domain Users:(RX)'
+
+# Let the onboarding operators create home folders and set their permissions
+icacls C:\Shares\Home /grant 'LAB\GG-Onboarding-Operators:(RX,AD)'
+Grant-SmbShareAccess -Name 'Home$' -AccountName 'LAB\GG-Onboarding-Operators' -AccessRight Full -Force
 ```
+
+The operators need Full Control on the share because changing permissions over the network isn't allowed with Change. NTFS still limits them to creating folders and setting permissions on the folders they create; they can't read anyone's files.
 
 `Home$` is a hidden share (the `$` keeps it out of network browsing). Access-based enumeration means each user only sees their own folder.
 

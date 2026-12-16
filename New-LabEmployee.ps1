@@ -29,7 +29,7 @@
     The OU to create the user in. Default: OU=LabUsers,DC=lab,DC=local
 
 .PARAMETER HomeRoot
-    The UNC path of the share that holds home folders. Default: \\VM1\Home$
+    The UNC path of the share that holds home folders. Default: \\WIN-EI1NUTN71MK\Home$
 
 .PARAMETER HomeDrive
     The drive letter the home folder is mapped to at sign-in. Default: H:
@@ -78,7 +78,7 @@ Import-Module ActiveDirectory
 
 #region Helper functions
 
-function New-TemporaryPassword {
+function Get-TemporaryPassword {
     # Builds a random password that always meets Windows complexity rules:
     # at least one uppercase, lowercase, digit and symbol. Look-alike
     # characters (I, l, O, 0, 1) are left out so it's easy to read out.
@@ -174,7 +174,12 @@ try {
     }
 
     # 2. User account
-    $tempPassword = New-TemporaryPassword
+    $tempPassword = Get-TemporaryPassword
+    # Build the secure version one character at a time, so the password is
+    # never passed around as plain text to ConvertTo-SecureString
+    $securePassword = New-Object System.Security.SecureString
+    foreach ($c in $tempPassword.ToCharArray()) { $securePassword.AppendChar($c) }
+    $securePassword.MakeReadOnly()
     $userParams = @{
         Name                  = $cn
         GivenName             = $FirstName
@@ -184,7 +189,7 @@ try {
         UserPrincipalName     = $upn
         Department            = $Department
         Path                  = $UserOU
-        AccountPassword       = (ConvertTo-SecureString $tempPassword -AsPlainText -Force)
+        AccountPassword       = $securePassword
         ChangePasswordAtLogon = $true
         Enabled               = $true
         PassThru              = $true
@@ -210,8 +215,14 @@ try {
     }
     #    (OI)(CI)M = Modify, applied to the folder, its subfolders and files.
     #    The * in front tells icacls the value is a SID, not a name.
-    & icacls.exe $homePath /grant "*$($user.SID.Value):(OI)(CI)M" | Out-Null
-    if ($LASTEXITCODE -ne 0) { throw "icacls couldn't set permissions on $homePath (exit code $LASTEXITCODE)." }
+    #    Over a share, changing permissions needs Full Control on the share
+    #    itself, not just Change.
+    $icaclsOutput = & icacls.exe $homePath /grant "*$($user.SID.Value):(OI)(CI)M" 2>&1
+    if ($LASTEXITCODE -ne 0) {
+        throw ("icacls couldn't set permissions on $homePath (exit code $LASTEXITCODE): " +
+               ($icaclsOutput -join ' ') +
+               " If this says access is denied, check that the account running the script has Full Control on the share.")
+    }
     $done.Add("Created home folder $homePath with Modify for '$sam'")
     Write-Verbose "Home folder ready at $homePath"
 
