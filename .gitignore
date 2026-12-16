@@ -6,3 +6,9 @@ logs/
 .vscode/
 .DS_Store
 Thumbs.db
+
+# Server-specific settings live only on the server
+onboarding.config.psd1
+
+# Results files can contain passwords
+onboarding-results-*.csv
