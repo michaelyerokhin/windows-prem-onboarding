@@ -64,7 +64,7 @@ param(
 
     [string]$UserOU = 'OU=LabUsers,DC=lab,DC=local',
 
-    [string]$HomeRoot = '\\VM1\Home$',
+    [string]$HomeRoot = '\\WIN-El1NUTN71MK\Home$',
 
     [ValidatePattern('^[D-Z]:$')]
     [string]$HomeDrive = 'H:',
