@@ -25,11 +25,16 @@
 .PARAMETER Title
     Optional job title, stored on the AD account.
 
+.PARAMETER EmployeeId
+    Optional employee ID from HR, stored in the AD account's EmployeeID
+    attribute. If an account already has this ID, the script refuses to
+    create a second one.
+
 .PARAMETER UserOU
     The OU to create the user in. Default: OU=LabUsers,DC=lab,DC=local
 
 .PARAMETER HomeRoot
-    The UNC path of the share that holds home folders. Default: \\WIN-EI1NUTN71MK\Home$
+    The UNC path of the share that holds home folders.
 
 .PARAMETER HomeDrive
     The drive letter the home folder is mapped to at sign-in. Default: H:
@@ -45,7 +50,10 @@
     Shows what would be created, without changing anything.
 
 .NOTES
-    Built for the lab.local home lab. Change the defaults for another domain.
+    Settings for your environment (UserOU, HomeRoot, HomeDrive) are read from
+    onboarding.config.psd1 next to this script, if it exists. Anything you
+    pass on the command line wins over the config file. Copy
+    onboarding.config.example.psd1 to get started.
 #>
 [CmdletBinding(SupportsShouldProcess)]
 param(
@@ -62,9 +70,12 @@ param(
 
     [string]$Title,
 
+    [ValidatePattern('^[A-Za-z0-9-]{1,16}$')]
+    [string]$EmployeeId,
+
     [string]$UserOU = 'OU=LabUsers,DC=lab,DC=local',
 
-    [string]$HomeRoot = '\\WIN-EI1NUTN71MK\Home$',
+    [string]$HomeRoot = '\\FILESERVER\Home$',
 
     [ValidatePattern('^[D-Z]:$')]
     [string]$HomeDrive = 'H:',
@@ -75,6 +86,19 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 Import-Module ActiveDirectory
+
+# Environment settings come from a config file next to the script, so
+# server names live on the server and not in the code. Command-line
+# parameters win over the config file.
+$configPath = Join-Path -Path $PSScriptRoot -ChildPath 'onboarding.config.psd1'
+if (Test-Path -Path $configPath) {
+    $config = Import-PowerShellDataFile -Path $configPath
+    foreach ($setting in 'UserOU', 'HomeRoot', 'HomeDrive') {
+        if (-not $PSBoundParameters.ContainsKey($setting) -and $config.ContainsKey($setting)) {
+            Set-Variable -Name $setting -Value $config[$setting]
+        }
+    }
+}
 
 #region Helper functions
 
@@ -154,6 +178,14 @@ if (-not $group -and -not $CreateGroupIfMissing) {
     throw "Group '$Department' doesn't exist. Create it first, or run again with -CreateGroupIfMissing."
 }
 
+# Never create a second account for the same employee
+if ($EmployeeId) {
+    $existing = Get-ADUser -Filter "EmployeeID -eq '$EmployeeId'"
+    if ($existing) {
+        throw "Employee ID $EmployeeId already belongs to '$(@($existing)[0].SamAccountName)'. Not creating a duplicate."
+    }
+}
+
 # Check the home share is reachable before changing anything
 if (-not (Test-Path -Path $HomeRoot)) {
     throw "Can't reach the home share $HomeRoot. Check that it exists and that you have access."
@@ -195,6 +227,7 @@ try {
         PassThru              = $true
     }
     if ($Title) { $userParams.Title = $Title }
+    if ($EmployeeId) { $userParams.EmployeeID = $EmployeeId }
     $user = New-ADUser @userParams
     $done.Add("Created user '$sam'")
     Write-Verbose "Created user $sam"
@@ -242,6 +275,7 @@ catch {
 # Summary for whoever runs the script. The temporary password is shown once;
 # give it to the employee securely. They must change it at first sign-in.
 [pscustomobject]@{
+    EmployeeId        = $EmployeeId
     DisplayName       = $displayName
     SamAccountName    = $sam
     UserPrincipalName = $upn

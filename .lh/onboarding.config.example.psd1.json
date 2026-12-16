@@ -1,0 +1,34 @@
+{
+    "sourceFile": "onboarding.config.example.psd1",
+    "activeCommit": 0,
+    "commits": [
+        {
+            "activePatchIndex": 4,
+            "patches": [
+                {
+                    "date": 1797456206169,
+                    "content": "Index: \n===================================================================\n--- \n+++ \n"
+                },
+                {
+                    "date": 1797456222141,
+                    "content": "Index: \n===================================================================\n--- \n+++ \n@@ -8,9 +8,9 @@\n     # The OU new user accounts are created in\n     UserOU    = 'OU=LabUsers,DC=lab,DC=local'\n \n     # The share that holds home folders: \\\\<file server name>\\Home$\n-    HomeRoot  = '\\\\\\Home$'\n+    HomeRoot  = '\\\\WIN-\\Home$'\n \n     # The drive letter home folders are mapped to at sign-in\n     HomeDrive = 'H:'\n }\n"
+                },
+                {
+                    "date": 1797456228894,
+                    "content": "Index: \n===================================================================\n--- \n+++ \n@@ -8,9 +8,9 @@\n     # The OU new user accounts are created in\n     UserOU    = 'OU=LabUsers,DC=lab,DC=local'\n \n     # The share that holds home folders: \\\\<file server name>\\Home$\n-    HomeRoot  = '\\\\WIN-\\Home$'\n+    HomeRoot  = '\\\\WIN-EI1NUTN\\Home$'\n \n     # The drive letter home folders are mapped to at sign-in\n     HomeDrive = 'H:'\n }\n"
+                },
+                {
+                    "date": 1797456234835,
+                    "content": "Index: \n===================================================================\n--- \n+++ \n@@ -8,9 +8,9 @@\n     # The OU new user accounts are created in\n     UserOU    = 'OU=LabUsers,DC=lab,DC=local'\n \n     # The share that holds home folders: \\\\<file server name>\\Home$\n-    HomeRoot  = '\\\\WIN-EI1NUTN\\Home$'\n+    HomeRoot  = '\\\\WIN-EI1NUTN71MK\\Home$'\n \n     # The drive letter home folders are mapped to at sign-in\n     HomeDrive = 'H:'\n }\n"
+                },
+                {
+                    "date": 1797456694136,
+                    "content": "Index: \n===================================================================\n--- \n+++ \n@@ -8,9 +8,9 @@\n     # The OU new user accounts are created in\n     UserOU    = 'OU=LabUsers,DC=lab,DC=local'\n \n     # The share that holds home folders: \\\\<file server name>\\Home$\n-    HomeRoot  = '\\\\WIN-EI1NUTN71MK\\Home$'\n+    HomeRoot  = '\\\\FILESERVER\\Home$'\n \n     # The drive letter home folders are mapped to at sign-in\n     HomeDrive = 'H:'\n }\n"
+                }
+            ],
+            "date": 1797456206169,
+            "name": "Commit-0",
+            "content": "# Settings for the onboarding scripts.\n#\n# On the server, copy this file to onboarding.config.psd1 (same folder as the\n# scripts) and fill in your values. onboarding.config.psd1 is ignored by Git,\n# so server-specific settings never end up in the repository.\n\n@{\n    # The OU new user accounts are created in\n    UserOU    = 'OU=LabUsers,DC=lab,DC=local'\n\n    # The share that holds home folders: \\\\<file server name>\\Home$\n    HomeRoot  = '\\\\\\Home$'\n\n    # The drive letter home folders are mapped to at sign-in\n    HomeDrive = 'H:'\n}\n"
+        }
+    ]
+}
