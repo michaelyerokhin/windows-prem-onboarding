@@ -6,6 +6,7 @@ PowerShell scripts that onboard new employees in Active Directory, one at a time
 |---|---|
 | `New-LabEmployee.ps1` | Onboard one person |
 | `Import-LabEmployees.ps1` | Onboard a batch of people from a CSV file |
+| `runbooks/Start-LabOnboarding.ps1` | Azure Automation runbook: onboard one person when a webhook is called |
 
 ## What onboarding does
 
@@ -104,7 +105,18 @@ The CSV needs the columns `EmployeeId, FirstName, LastName, Department`, and opt
 - If one person fails, the rest are still processed, and failures are listed at the end.
 - A results file is saved to your Documents folder. It leaves out passwords unless you add `-IncludePasswordsInFile`.
 
+## Automated onboarding (Azure Automation)
+
+`runbooks/Start-LabOnboarding.ps1` is an Azure Automation runbook. It runs on an on-premises Hybrid Runbook Worker (an Arc-connected server) as a dedicated service account, and calls `New-LabEmployee.ps1` with the details sent to its webhook:
+
+```bash
+curl -X POST -H "Content-Type: application/json" \
+  -d '{"EmployeeId":"1006","FirstName":"Lena","LastName":"Ortiz","Department":"Sales","Title":"Sales Associate","Ticket":"INC1006"}' \
+  "$WEBHOOK_URL"
+```
+
+The webhook URL is a secret: anyone who has it can start the runbook. The runbook never returns the temporary password, because job output is visible in Azure.
+
 ## Ideas for next versions
 
 - An offboarding script: disable the account, remove groups, archive the home folder
-- Running automatically from Azure Automation
