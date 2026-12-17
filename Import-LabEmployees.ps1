@@ -24,8 +24,9 @@
     onboarding-results-<date-time>.csv
 
 .PARAMETER Ticket
-    Optional help desk ticket number for the whole batch. It's recorded in the
-    audit log for the batch and for every person in it.
+    Help desk ticket number for the whole batch. It's recorded in the audit
+    log for the batch and for every person in it. Default: MANUAL, which
+    marks a batch run without a ticket.
 
 .PARAMETER IncludePasswordsInFile
     Also write temporary passwords to the results file. Off by default,
@@ -49,7 +50,7 @@ param(
         -ChildPath ("onboarding-results-{0:yyyyMMdd-HHmmss}.csv" -f (Get-Date))),
 
     [ValidatePattern('^[A-Za-z0-9-]{1,32}$')]
-    [string]$Ticket,
+    [string]$Ticket = 'MANUAL',
 
     [switch]$IncludePasswordsInFile
 )
@@ -180,10 +181,10 @@ $results = foreach ($row in $rows) {
             LastName   = "$($row.LastName)".Trim()
             Department = $result.Department
             EmployeeId = $id
+            Ticket     = $Ticket
             WhatIf     = [bool]$WhatIfPreference
         }
         if ($hasTitle -and "$($row.Title)".Trim()) { $params.Title = "$($row.Title)".Trim() }
-        if ($Ticket) { $params.Ticket = $Ticket }
 
         try {
             $created = & $onboardScript @params

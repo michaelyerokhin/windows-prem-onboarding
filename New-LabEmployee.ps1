@@ -26,7 +26,7 @@
     Optional job title, stored on the AD account.
 
 .PARAMETER EmployeeId
-    Optional employee ID from HR, stored in the AD account's EmployeeID
+    Required. The employee ID from HR, stored in the AD account's EmployeeID
     attribute. If an account already has this ID, the script refuses to
     create a second one.
 
@@ -40,17 +40,18 @@
     The drive letter the home folder is mapped to at sign-in. Default: H:
 
 .PARAMETER Ticket
-    Optional help desk ticket number (for example INC1234), recorded in the
-    audit log so every account can be traced back to its request.
+    Help desk ticket number (for example INC1234), recorded in the audit log
+    so every account can be traced back to its request. Default: MANUAL,
+    which marks an account created without a ticket.
 
 .PARAMETER CreateGroupIfMissing
     Create the department group in UserOU if it doesn't exist yet.
 
 .EXAMPLE
-    .\New-LabEmployee.ps1 -FirstName Jane -LastName Doe -Department Sales -Title "Account Executive"
+    .\New-LabEmployee.ps1 -FirstName Jane -LastName Doe -Department Sales -EmployeeId 1000 -Title "Account Executive"
 
 .EXAMPLE
-    .\New-LabEmployee.ps1 -FirstName Jane -LastName Doe -Department Sales -WhatIf
+    .\New-LabEmployee.ps1 -FirstName Jane -LastName Doe -Department Sales -EmployeeId 1000 -WhatIf
     Shows what would be created, without changing anything.
 
 .NOTES
@@ -74,6 +75,8 @@ param(
 
     [string]$Title,
 
+    # Every account must be traceable to an HR record
+    [Parameter(Mandatory)]
     [ValidatePattern('^[A-Za-z0-9-]{1,16}$')]
     [string]$EmployeeId,
 
@@ -85,7 +88,7 @@ param(
     [string]$HomeDrive = 'H:',
 
     [ValidatePattern('^[A-Za-z0-9-]{1,32}$')]
-    [string]$Ticket,
+    [string]$Ticket = 'MANUAL',
 
     [switch]$CreateGroupIfMissing
 )
@@ -210,11 +213,9 @@ if (-not $group -and -not $CreateGroupIfMissing) {
 }
 
 # Never create a second account for the same employee
-if ($EmployeeId) {
-    $existing = Get-ADUser -Filter "EmployeeID -eq '$EmployeeId'"
-    if ($existing) {
-        throw "Employee ID $EmployeeId already belongs to '$(@($existing)[0].SamAccountName)'. Not creating a duplicate."
-    }
+$existing = Get-ADUser -Filter "EmployeeID -eq '$EmployeeId'"
+if ($existing) {
+    throw "Employee ID $EmployeeId already belongs to '$(@($existing)[0].SamAccountName)'. Not creating a duplicate."
 }
 
 # Check the home share is reachable before changing anything
@@ -277,10 +278,10 @@ try {
         AccountPassword       = $securePassword
         ChangePasswordAtLogon = $true
         Enabled               = $true
+        EmployeeID            = $EmployeeId
         PassThru              = $true
     }
     if ($Title) { $userParams.Title = $Title }
-    if ($EmployeeId) { $userParams.EmployeeID = $EmployeeId }
     $user = New-ADUser @userParams
     $done.Add("Created user '$sam'")
     Write-Verbose "Created user $sam"
